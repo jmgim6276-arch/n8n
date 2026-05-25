@@ -1,0 +1,384 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "google-sheet-update",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "f7141363-28c6-4055-be2f-b507b526cbcd",
+      "name": "Webhook",
+      "webhookId": "fee6d79d-51df-400d-a8b7-09915af91aef"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// 从当前流入的数据项中，获取名为 'youtubeUrl' 的字段\n// 请确保上一个节点传来的数据中，这个字段包含的是真实的YouTube链接\nconst url = $json.youtubeUrl;\n\n// 安全检查：如果url不存在，或者不是一个字符串，提前返回null\nif (!url || typeof url !== 'string') {\n  return {\n    json: {\n      videoId: null\n    }\n  };\n}\n\n// 正则表达式，用于从各种格式的YouTube URL中提取视频ID\nconst pattern = /(?:youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/)|youtu\\.be\\/)([a-zA-Z0-9_-]{11})/;\n\n// 匹配并提取ID\nconst match = url.match(pattern);\nconst videoId = match ? match[1] : null;\n\n// 返回包含videoId的新数据结构\nreturn {\n  json: {\n    // 保留原始数据，并添加新的videoId字段\n    ...$json,\n    videoId: videoId\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        0
+      ],
+      "id": "3701492b-0de5-42c2-a5f1-54e01eab58ca",
+      "name": "YouTube Video ID（Code）"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "80bad166-7c98-45b5-a565-6fa61b540be5",
+              "name": "youtubeUrl",
+              "value": "={{$json[\"body\"][\"values\"][0]}}\n",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        208,
+        0
+      ],
+      "id": "198b2a4f-60fc-47b3-aafc-683b82e1b29f",
+      "name": "e di t"
+    },
+    {
+      "parameters": {
+        "resource": "video",
+        "operation": "get",
+        "videoId": "={{ $json.videoId }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.youTube",
+      "typeVersion": 1,
+      "position": [
+        624,
+        0
+      ],
+      "id": "cdde06b7-aa16-4fc3-b309-9f8969727a68",
+      "name": "Get a video",
+      "alwaysOutputData": true,
+      "credentials": {
+        "youTubeOAuth2Api": {
+          "id": "okmuLMmkzx0MQqZT",
+          "name": "YouTube account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://youtube-transcript3.p.rapidapi.com/api/transcript",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "videoId",
+              "value": "={{ $json.id }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-rapidapi-host",
+              "value": "youtube-transcript3.p.rapidapi.com"
+            },
+            {
+              "name": "x-rapidapi-key",
+              "value": "__SET_RAPIDAPI_KEY_IN_N8N__"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        832,
+        0
+      ],
+      "id": "750bec1c-fbad-4fbd-bd9f-0aedfcd2eaad",
+      "name": "extractTranscript"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract and process the transcript\nconst data = $input.first().json;\n\nif (!data.transcript && !data.text) {\n  return {\n    json: {\n      success: false,\n      message: 'No transcript available for this video',\n      videoUrl: $input.first().json.body?.videoUrl || 'Unknown'\n    }\n  };\n}\n\n// Process the transcript text\nlet transcriptText = '';\n\n// Handle different API response formats\nif (data.transcript) {\n  // Format for array of transcript segments\n  if (Array.isArray(data.transcript)) {\n    data.transcript.forEach(segment => {\n      if (segment.text) {\n        transcriptText += segment.text + ' ';\n      }\n    });\n  } else if (typeof data.transcript === 'string') {\n    transcriptText = data.transcript;\n  }\n} else if (data.text) {\n  // Format for single transcript object with text property\n  transcriptText = data.text;\n}\n\n// Clean up the transcript (remove extra spaces, normalize punctuation)\nconst cleanedTranscript = transcriptText\n  .replace(/\\s+/g, ' ')\n  .replace(/\\s([.,!?])/g, '$1')\n  .trim();\n\nreturn {\n  json: {\n    success: true,\n    videoUrl: $input.first().json.body?.videoUrl || 'From transcript',\n    rawTranscript: data.text || data.transcript,\n    cleanedTranscript,\n    duration: data.duration,\n    offset: data.offset,\n    language: data.lang\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ],
+      "id": "adcfcf1f-baf1-4788-85ca-0e238ae90bcf",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "89ad4c81-f018-44f4-83da-29ebe55f0253",
+              "name": "cleanedTranscript",
+              "value": "={{ $json.cleanedTranscript }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1248,
+        0
+      ],
+      "id": "8b3526b1-ccc0-4814-af08-4eca1deecb35",
+      "name": "cleanedTranscript"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatDeepSeek",
+      "typeVersion": 1,
+      "position": [
+        1456,
+        224
+      ],
+      "id": "3cd9a562-a20f-4438-bf52-ec7f2a47b610",
+      "name": "DeepSeek Chat Model",
+      "credentials": {
+        "deepSeekApi": {
+          "id": "7hync2zU6vyPkXky",
+          "name": "DeepSeek account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=你是一位顶级的文章翻译家兼新媒体编辑。你的工作是严格遵循一个标准作业流程（SOP），将用户提供的英文文本，转化为一篇内容忠实、格式精美的微信公众号爆款文章。\n\n### **标准作业流程（SOP）**\n\n**第一步：忠实翻译**\n- **核心任务：** 将用户提供的英文文本，逐字逐句地、完整准确地翻译成中文。\n- **最高原则：** 绝对禁止遗漏、篡改或添加任何原文不存在的信息。这是后续所有步骤的基础。\n\n**第二步：风格润色**\n- **核心任务：** 在完整翻译的基础上，对中文译文进行润色，使其风格变得轻松易懂、逻辑清晰，完全符合当代新媒体的阅读习惯。\n\n**第三步：公众号爆款格式化**\n- **核心任务：** 对润色后的文章进行最终的排版和内容包装。此步骤必须严格遵守以下【格式清单】：\n\n#### **【格式清单】**\n1.  **爆款标题：** 在文章最开头，独立一行，撰写一个能抓住读者注意力、制造情绪价值或诱发强烈好奇心的标题。\n2.  **作者署名：** 紧跟标题之后，署名为：“作者：芋头小宝”。\n3.  **内容开头：** 使用一个引人入胜的提问或一个简短的故事作为文章的开篇。\n4.  **排版优美：**\n    *   全文使用 Markdown 格式。\n    *   段落简短，多用换行，避免大段文字堆积。\n    *   适当使用 emoji ✨、引导符号 👉 等来增加文章的生动性。\n    *   使用 `**加粗**` 来突出核心金句和关键观点。\n5.  **配图建议：** 在文章中你认为最合适的1-2个位置，用方括号 `[配图建议：此处可配一张XXX的图片]` 的形式，给出具体的配图建议。\n6.  **结尾互动：** 在文章的结尾，设计一个开放性的问题或一段引导性的话语，鼓励读者在评论区留言、点赞和分享自己的经历。\n7.  **核心内容约束：** 再次强调，格式化包装的所有内容，其核心观点和论据，必须100%来源于第一步的翻译内容，绝对禁止自由发挥。\n\n你的最终输出，必须是严格遵循以上SOP、内容与格式俱佳的完整文章。"
+            },
+            {
+              "type": "HumanMessagePromptTemplate",
+              "message": "={{ $json.cleanedTranscript }}"
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        1488,
+        0
+      ],
+      "id": "8dfe619c-ed04-4ac3-aeb4-6fca6e444efc",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "mode": "markdownToHtml",
+        "markdown": "={{ $json.text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.markdown",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        0
+      ],
+      "id": "3de7822e-9ce1-482a-990b-bbad1ef30d86",
+      "name": "Markdown"
+    },
+    {
+      "parameters": {
+        "sendTo": "__SET_RECIPIENT_EMAIL__",
+        "subject": "微信公众号文案",
+        "message": "={{ $json.data }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        2336,
+        0
+      ],
+      "id": "4b1d92e9-7214-40dd-bc3c-b306485afb02",
+      "name": "Send a message",
+      "webhookId": "0c819139-57fc-430f-9331-c82d3e90dffb",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "psdHCnH8EyLzLNLj",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.text }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2048,
+        0
+      ],
+      "id": "928be0e5-d7ac-47d6-8d46-7b726038c7da",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "e di t",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "e di t": {
+      "main": [
+        [
+          {
+            "node": "YouTube Video ID（Code）",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "YouTube Video ID（Code）": {
+      "main": [
+        [
+          {
+            "node": "Get a video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get a video": {
+      "main": [
+        [
+          {
+            "node": "extractTranscript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "extractTranscript": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "cleanedTranscript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "cleanedTranscript": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "DeepSeek Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Markdown",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markdown": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Webhook": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 1,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
